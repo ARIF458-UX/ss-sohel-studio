@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SS Sohel Studio | Certificate Generator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 14px;background:#121212;color:#eee;font-family:Arial,sans-serif}
+.wrap{max-width:900px;margin:auto;background:#1d1d1d;border:1px solid #a8894e;border-radius:14px;padding:25px;box-shadow:0 15px 45px #0008}
+h1{text-align:center;color:#dfc486;letter-spacing:2px;margin:4px 0}.sub{text-align:center;color:#aaa;font-size:12px;letter-spacing:2px;margin-bottom:25px}
+label{display:block;color:#d7bd80;font-size:13px;margin:14px 0 6px}
+input,select{width:100%;padding:12px;border-radius:7px;border:1px solid #555;background:#292929;color:#fff}
+button{border:0;border-radius:7px;padding:13px 16px;font-weight:bold;cursor:pointer;background:linear-gradient(100deg,#a98440,#ead59b,#a98440);color:#17120a}
+button.secondary{background:#333;color:#eee;border:1px solid #a8894e}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.actions button{flex:1}
+#app{display:none}#login{max-width:430px;margin:25px auto}
+#status{white-space:pre-wrap;color:#e8c77d;font-size:13px;margin-top:12px}
+#preview{display:none;margin-top:25px}canvas{width:100%;height:auto;background:#f7f2e7;border-radius:4px}
+.small{font-size:12px;color:#aaa;line-height:1.5}.danger{color:#ffb6a8}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>SS SOHEL STUDIO</h1><div class="sub">QR VERIFIED PHOTOGRAPHER CERTIFICATE SYSTEM</div>
+
+<div id="login">
+<h2 style="color:#dfc486">Studio Admin Login</h2>
+<p class="small">Only the studio administrator can generate and publish certificates.</p>
+<label>Admin email</label><input id="email" type="email" placeholder="Your Firebase admin email">
+<label>Password</label><input id="password" type="password" placeholder="Password">
+<div class="actions"><button id="loginBtn">LOGIN</button></div>
+<div id="loginStatus" class="small"></div>
+</div>
+
+<div id="app">
+<div class="small">Logged in as <span id="who"></span> <button class="secondary" id="logoutBtn" style="float:right;padding:7px 12px">LOG OUT</button></div>
+<label>Photographer Name *</label><input id="personName" placeholder="Full name">
+<label>Photography Speciality</label><input id="speciality" placeholder="Wedding / Portrait / Cinematography">
+<label>Experience</label><input id="experience" placeholder="e.g. 3 Years">
+<label>Certificate Type</label>
+<select id="certificateType">
+<option>Certificate of Excellence</option><option>Certificate of Appreciation</option>
+<option>Certificate of Achievement</option><option>Professional Photographer Recognition</option>
+</select>
+<label>Issue Date</label><input id="issueDate" type="date">
+<label>Photographer Photo (optional)</label><input id="photo" type="file" accept="image/*">
+<div class="actions"><button id="generateBtn">GENERATE & SAVE CERTIFICATE</button></div>
+<div id="status"></div>
+</div>
+
+<div id="preview">
+<h2 style="color:#dfc486">Certificate Preview</h2>
+<canvas id="certificate" width="2000" height="1400"></canvas>
+<div class="actions"><button id="downloadBtn">DOWNLOAD PNG</button><button class="secondary" id="newBtn">CREATE ANOTHER</button></div>
+<div class="small" id="verifyLink" style="margin-top:12px;word-break:break-all"></div>
+<div id="qr" style="background:white;display:inline-block;padding:12px;margin-top:12px"></div>
+</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// 1) Replace this object with your Firebase project's Web App config.
+const firebaseConfig = {
+  apiKey: "AIzaSyBSyhtsprR6sQvrqLRrAWYkTLp25EGY5jI",
+  authDomain: "ss-sohel-studio.firebaseapp.com",
+  projectId: "ss-sohel-studio",
+  storageBucket: "ss-sohel-studio.firebasestorage.app",
+  messagingSenderId: "109250744787",
+  appId: "1:109250744787:web:f7a88a324794f5dc97df26"
+};
+// 2) Replace this with the UID of the studio admin shown in Firebase Authentication.
+const ADMIN_UID = "f9NLaeHhjVeDjHvK77VwZZ7c1El2";
+
+const appFirebase = initializeApp(firebaseConfig);
+const auth = getAuth(appFirebase);
+const db = getFirestore(appFirebase);
+const $ = id => document.getElementById(id);
+const canvas = $("certificate"), ctx = canvas.getContext("2d");
+let currentCertificateId = null, currentVerifyUrl = null;
+
+$("issueDate").value = new Date().toISOString().slice(0,10);
+
+$("loginBtn").onclick = async () => {
+  $("loginStatus").textContent = "Signing in...";
+  try { await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value); }
+  catch(e){ $("loginStatus").textContent = "Login failed: " + e.message; }
+};
+$("logoutBtn").onclick = () => signOut(auth);
+onAuthStateChanged(auth,user=>{
+  const allowed = user && user.uid === ADMIN_UID;
+  $("login").style.display = allowed ? "none" : "block";
+  $("app").style.display = allowed ? "block" : "none";
+  $("who").textContent = user?.email || "";
+  if(user && !allowed) $("loginStatus").textContent = "This account is not authorized as the studio admin.";
+});
+
+function cameraLogo(x,y,s,color){
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.strokeStyle=color;ctx.lineWidth=5;
+  ctx.beginPath();ctx.roundRect(-65,-35,130,85,12);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-35,-35);ctx.lineTo(-20,-53);ctx.lineTo(20,-53);ctx.lineTo(32,-35);ctx.stroke();
+  ctx.beginPath();ctx.arc(0,5,27,0,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.arc(0,5,18,0,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.arc(46,-19,5,0,Math.PI*2);ctx.fill();ctx.restore();
+}
+function aperture(x,y,r,color){
+  ctx.save();ctx.translate(x,y);ctx.strokeStyle=color;ctx.lineWidth=5;
+  for(let i=0;i<6;i++){ctx.save();ctx.rotate(i*Math.PI/3);ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.45,-r*.45);ctx.lineTo(r*.45,r*.45);ctx.stroke();ctx.restore();}
+  ctx.beginPath();ctx.arc(0,0,r*.28,0,Math.PI*2);ctx.stroke();ctx.restore();
+}
+function centered(text,y,size,color,font="Arial",weight="normal"){
+  ctx.save();ctx.textAlign="center";ctx.fillStyle=color;ctx.font=`${weight} ${size}px ${font}`;ctx.fillText(text,1000,y);ctx.restore();
+}
+function drawCertificate(data, photo){
+  ctx.fillStyle="#f7f2e7";ctx.fillRect(0,0,2000,1400);
+  ctx.strokeStyle="#9b793c";ctx.lineWidth=13;ctx.strokeRect(35,35,1930,1330);
+  ctx.strokeStyle="#29251e";ctx.lineWidth=3;ctx.strokeRect(57,57,1886,1286);
+  ctx.strokeStyle="#c3a66b";ctx.lineWidth=2;ctx.strokeRect(78,78,1844,1244);
+  ctx.save();ctx.globalAlpha=.055;aperture(1000,720,420,"#80632f");ctx.restore();
+  cameraLogo(1000,165,.8,"#9b793c");
+  centered("S S   S O H E L   S T U D I O",285,45,"#27231d","Arial","bold");
+  centered("PHOTOGRAPHY  •  CINEMATOGRAPHY  •  CREATIVE ARTS",335,19,"#887044");
+  ctx.strokeStyle="#b79a60";ctx.beginPath();ctx.moveTo(500,385);ctx.lineTo(1500,385);ctx.stroke();
+  centered(data.type.toUpperCase(),490,53,"#9a783e","Georgia","bold");
+  centered("OF PROFESSIONAL RECOGNITION",550,25,"#39332a");
+  centered("This certificate is proudly presented to",630,30,"#55504a","Georgia");
+  if(photo){
+    ctx.save();ctx.beginPath();ctx.arc(1000,755,90,0,Math.PI*2);ctx.clip();
+    const sc=Math.max(180/photo.width,180/photo.height);
+    ctx.drawImage(photo,1000-photo.width*sc/2,755-photo.height*sc/2,photo.width*sc,photo.height*sc);
+    ctx.restore();ctx.strokeStyle="#b08a48";ctx.lineWidth=7;ctx.beginPath();ctx.arc(1000,755,96,0,Math.PI*2);ctx.stroke();
+  }
+  const nameY=photo?900:790;
+  ctx.save();ctx.textAlign="center";ctx.fillStyle="#25221d";let fs=82;ctx.font=`bold ${fs}px Georgia`;
+  while(ctx.measureText(data.name).width>1450&&fs>42){fs-=2;ctx.font=`bold ${fs}px Georgia`;}
+  ctx.fillText(data.name,1000,nameY);ctx.restore();
+  ctx.strokeStyle="#ad8b4c";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(590,nameY+30);ctx.lineTo(1410,nameY+30);ctx.stroke();
+  centered("For outstanding dedication and creative excellence in",nameY+95,27,"#55504a","Georgia");
+  centered(data.speciality,nameY+150,34,"#8a6a36","Georgia","bold");
+  centered("Recognised experience: "+data.experience,nameY+205,23,"#5c554b");
+  ctx.strokeStyle="#b79a60";ctx.beginPath();ctx.moveTo(300,1190);ctx.lineTo(1700,1190);ctx.stroke();
+  ctx.save();ctx.textAlign="center";ctx.fillStyle="#30291e";ctx.font="italic 39px Georgia";ctx.fillText("SS Sohel",600,1260);ctx.restore();
+  ctx.strokeStyle="#8b713f";ctx.beginPath();ctx.moveTo(390,1275);ctx.lineTo(810,1275);ctx.stroke();
+  centered("STUDIO AUTHORITY",1310,19,"#79623a","Arial","bold");
+  ctx.textAlign="center";ctx.fillStyle="#30291e";ctx.font="bold 25px Arial";ctx.fillText(data.date,1400,1260);
+  ctx.font="18px Arial";ctx.fillStyle="#79623a";ctx.fillText("DATE OF ISSUE",1400,1310);
+  ctx.font="17px Arial";ctx.fillText("CERTIFICATE ID: "+data.id,1000,1360);
+  // QR area is added as a separate crisp overlay below the certificate canvas.
+}
+function loadImage(file){
+  return new Promise((resolve,reject)=>{
+    if(!file)return resolve(null);
+    const reader=new FileReader();
+    reader.onload=()=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=reader.result;};
+    reader.onerror=reject;reader.readAsDataURL(file);
+  });
+}
+$("generateBtn").onclick = async () => {
+  const name=$("personName").value.trim();
+  if(!name){alert("Please enter the photographer name.");return;}
+  if(!auth.currentUser || auth.currentUser.uid!==ADMIN_UID){alert("Admin login required.");return;}
+  $("status").textContent="Saving certificate securely...";
+  $("generateBtn").disabled=true;
+  try{
+    const dateInput=$("issueDate").value;
+    const date=dateInput?new Date(dateInput+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric"}):new Date().toLocaleDateString("en-IN");
+    const id="SSS-"+new Date().getFullYear()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
+    const data={
+      id,name,
+      speciality:$("speciality").value.trim()||"Professional Photography",
+      experience:$("experience").value.trim()||"Not specified",
+      type:$("certificateType").value,
+      date,
+      status:"VALID",
+      studio:"SS SOHEL STUDIO",
+      createdAt:serverTimestamp()
+    };
+    await setDoc(doc(db,"certificates",id),data);
+    const photo=await loadImage($("photo").files[0]);
+    drawCertificate(data,photo);
+    currentCertificateId=id;
+    currentVerifyUrl=new URL("verify.html?id="+encodeURIComponent(id),location.href).href;
+    $("preview").style.display="block";
+    $("verifyLink").innerHTML='Verification link: <a style="color:#dfc486" target="_blank" rel="noopener" href="'+currentVerifyUrl+'">'+currentVerifyUrl+'</a>';
+    $("qr").innerHTML="";
+    // QRCode library is loaded below.
+    new QRCode($("qr"),{text:currentVerifyUrl,width:190,height:190,colorDark:"#111111",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.H});
+    $("status").textContent="Certificate saved successfully. QR code is ready.";
+    $("preview").scrollIntoView({behavior:"smooth"});
+  }catch(e){
+    $("status").textContent="Could not generate: "+e.message+"\nCheck Firebase config, Authentication and Firestore rules.";
+  }finally{$("generateBtn").disabled=false;}
+};
+$("downloadBtn").onclick=()=>{
+  if(!currentCertificateId)return;
+  // Compose QR into the certificate itself at the lower-right area.
+  const qrCanvas=$("qr").querySelector("canvas");
+  const qrImg=$("qr").querySelector("img");
+  const drawQR=source=>{
+    ctx.fillStyle="#fff";ctx.fillRect(1640,1010,230,230);
+    ctx.drawImage(source,1660,1030,190,190);
+    const a=document.createElement("a");a.download=currentCertificateId+".png";a.href=canvas.toDataURL("image/png");a.click();
+  };
+  if(qrCanvas)drawQR(qrCanvas);else if(qrImg){const im=new Image();im.onload=()=>drawQR(im);im.src=qrImg.src;}
+};
+$("newBtn").onclick=()=>{
+  $("preview").style.display="none";$("status").textContent="";
+  $("personName").value="";$("speciality").value="";$("experience").value="";
+  $("photo").value="";$("personName").focus();currentCertificateId=null;
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</body></html>

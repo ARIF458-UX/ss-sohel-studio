@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verify Certificate | SS Sohel Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:25px 14px;background:#121212;color:#eee;font-family:Arial,sans-serif}
+.card{max-width:650px;margin:35px auto;background:#1d1d1d;border:1px solid #a8894e;border-radius:14px;padding:28px;box-shadow:0 15px 45px #0008}
+h1{text-align:center;color:#dfc486;letter-spacing:2px}.sub{text-align:center;color:#aaa;font-size:12px;letter-spacing:2px}
+.status{margin:25px 0;padding:13px;text-align:center;border:1px solid #4c8b62;color:#9de0ad;border-radius:7px;font-weight:bold}
+.row{padding:13px 0;border-bottom:1px solid #38332a;display:flex;justify-content:space-between;gap:15px}
+.key{color:#cdb477}.value{text-align:right;overflow-wrap:anywhere}
+#message{text-align:center;color:#e9c77e;line-height:1.6}
+</style></head><body>
+<div class="card">
+<h1>SS SOHEL STUDIO</h1><div class="sub">OFFICIAL CERTIFICATE VERIFICATION</div>
+<div id="message">Checking certificate details...</div>
+<div id="details" style="display:none">
+<div class="status">✓ CERTIFICATE VALID</div>
+<div id="fields"></div>
+<p style="text-align:center;color:#aaa;font-size:12px;margin-top:25px">This certificate record was retrieved from the SS Sohel Studio verification database.</p>
+</div>
+</div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyBSyhtsprR6sQvrqLRrAWYkTLp25EGY5jI",
+  authDomain: "ss-sohel-studio.firebaseapp.com",
+  projectId: "ss-sohel-studio",
+  storageBucket: "ss-sohel-studio.firebasestorage.app",
+  messagingSenderId: "109250744787",
+  appId: "1:109250744787:web:f7a88a324794f5dc97df26"
+};
+const app=initializeApp(firebaseConfig),db=getFirestore(app);
+const id=new URLSearchParams(location.search).get("id");
+const message=document.getElementById("message");
+const details=document.getElementById("details");
+const fields=document.getElementById("fields");
+function row(k,v){return `<div class="row"><span class="key">${k}</span><strong class="value">${String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}</strong></div>`;}
+try{
+ if(!id)throw new Error("No certificate ID was provided.");
+ const snap=await getDoc(doc(db,"certificates",id));
+ if(!snap.exists()||snap.data().status!=="VALID")throw new Error("This certificate could not be verified. It may be invalid or revoked.");
+ const d=snap.data();
+ fields.innerHTML=
+  row("Certificate ID",d.id)+row("Photographer",d.name)+row("Speciality",d.speciality)+
+  row("Experience",d.experience)+row("Certificate Type",d.type)+row("Issue Date",d.date)+
+  row("Issued By",d.studio)+row("Status",d.status);
+ message.textContent="Certificate record found.";
+ details.style.display="block";
+}catch(e){message.textContent="✕ CERTIFICATE NOT VERIFIED\n"+e.message;}
+</script></body></html>
